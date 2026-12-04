@@ -23,13 +23,14 @@
       display: flex; align-items: center; justify-content: space-between;
       padding: 12px 16px; border-bottom: 1px solid rgba(255, 255, 255, 0.08); gap: 8px; flex-wrap: wrap;
     }
-    .left-bar { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .left-bar { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1 1 260px; }
     .back-link {
       padding: 6px 11px; border-radius: 999px; background: rgba(15, 23, 42, 0.85);
       color: var(--accent); border: 1px solid rgba(251, 191, 36, 0.4);
       text-decoration: none; font-size: 0.82rem; font-weight: 700; white-space: nowrap;
     }
-    .title { font-size: 0.98rem; font-weight: 700; color: var(--accent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .title { font-size: 0.98rem; font-weight: 700; color: var(--accent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+    .book-views { margin-left: auto; font-size: 0.84rem; color: var(--accent); font-weight: 600; white-space: nowrap; flex-shrink: 0; }
     .meta { display: flex; align-items: center; gap: 6px; font-size: 0.85rem; color: var(--muted); flex-wrap: wrap; }
     .stage {
       background: #0b1220; aspect-ratio: 4 / 3; width: 100%; position: relative;
@@ -92,9 +93,9 @@
       <div class="left-bar">
         <a class="back-link" href="./index.html">📚 書櫃</a>
         <div class="title" id="bookTitle">載入中...</div>
+        <span class="book-views" id="bookViews"></span>
       </div>
       <div class="meta">
-        <span id="bookViews"></span>
         <span id="pageIndicator">- / -</span>
         <button id="subBtn" class="btn-mini active" type="button">字幕：開</button>
         <button id="autoBtn" class="btn-mini" type="button">連播：關</button>
@@ -365,13 +366,16 @@
       const action = sessionStorage.getItem(hitKey) ? 'stats' : ('hit&target=book&slug=' + encodeURIComponent(slug));
       try {
         const res = await fetch(GAS_COUNTER_URL + '?action=' + action);
+        if (!res.ok) throw new Error('HTTP ' + res.status);
         const data = await res.json();
         if (data && data.ok) {
           sessionStorage.setItem(hitKey, '1');
-          const cnt = data.books && data.books[slug];
-          if (cnt !== undefined) bookViews.textContent = '👁 ' + cnt + ' 次';
+          const cnt = (data.books && data.books[slug]) || 0;
+          bookViews.textContent = '👁 ' + cnt + ' 次';
         }
-      } catch (_) {}
+      } catch (err) {
+        console.warn('[Counter] 讀取失敗：', err);
+      }
     }
 
     async function init() {
