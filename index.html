@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>✨ 我的有聲繪本書櫃</title>
+  <style>
+    :root { --bg: #0f172a; --accent: #fbbf24; --text: #f8fafc; --muted: #94a3b8; }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0; min-height: 100dvh;
+      font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+      background: radial-gradient(circle at top, #1e3a5f 0%, var(--bg) 72%);
+      color: var(--text); padding: 24px 16px 40px;
+    }
+    .wrap { max-width: 860px; margin: 0 auto; }
+    .header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; gap: 10px; flex-wrap: wrap; }
+    h1 { margin: 0; color: var(--accent); font-size: 1.45rem; }
+    .actions { display: flex; align-items: center; gap: 10px; }
+    .count { font-size: 0.86rem; color: var(--muted); }
+    .btn-refresh {
+      border: 1px solid rgba(251,191,36,0.4); background: rgba(251,191,36,0.14);
+      color: var(--accent); border-radius: 999px; padding: 7px 13px;
+      font-size: 0.85rem; font-weight: 700; cursor: pointer;
+    }
+    .status { min-height: 20px; font-size: 0.84rem; color: #38bdf8; margin-bottom: 14px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 16px; }
+    .book-card {
+      display: flex; flex-direction: column; text-decoration: none; color: var(--text);
+      background: rgba(30, 41, 59, 0.92); border-radius: 16px; overflow: hidden;
+      border: 1px solid rgba(251, 191, 36, 0.2); box-shadow: 0 10px 26px rgba(0, 0, 0, 0.32);
+      transition: transform 0.15s ease;
+    }
+    .book-card:active { transform: scale(0.97); }
+    .cover {
+      width: 100%; aspect-ratio: 4 / 3; background: #0b1220;
+      display: flex; align-items: center; justify-content: center; overflow: hidden;
+    }
+    .cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .cover-fallback {
+      width: 100%; height: 100%; display: flex; align-items: center; justify-content: center;
+      background: linear-gradient(135deg, #1e3a5f, #312e81); color: var(--accent); font-size: 2rem;
+    }
+    .info { padding: 12px 13px 14px; }
+    .book-title {
+      font-size: 0.98rem; font-weight: 700; line-height: 1.4; margin-bottom: 6px;
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+    }
+    .book-meta { font-size: 0.78rem; color: var(--muted); }
+    .empty { color: var(--muted); text-align: center; padding: 48px 16px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="header">
+      <h1>✨ 我的有聲繪本書櫃</h1>
+      <div class="actions">
+        <span id="bookCount" class="count"></span>
+        <button id="refreshBtn" class="btn-refresh" type="button">🔄 重新整理</button>
+      </div>
+    </div>
+    <div id="statusMsg" class="status"></div>
+    <div id="grid" class="grid"></div>
+    <div id="empty" class="empty" style="display:none;">目前尚未有已發布的繪本，請先於 GAS 執行一次同步。</div>
+  </div>
+
+  <script>
+    const grid = document.getElementById('grid');
+    const empty = document.getElementById('empty');
+    const bookCount = document.getElementById('bookCount');
+    const statusMsg = document.getElementById('statusMsg');
+    const refreshBtn = document.getElementById('refreshBtn');
+
+    function renderBooks(books) {
+      grid.innerHTML = '';
+      bookCount.textContent = '共 ' + books.length + ' 本';
+      if (!books.length) {
+        empty.style.display = 'block';
+        return;
+      }
+      empty.style.display = 'none';
+
+      books.forEach((b) => {
+        const a = document.createElement('a');
+        a.className = 'book-card';
+        a.href = './reader.html?book=' + encodeURIComponent(b.slug);
+
+        const cover = document.createElement('div');
+        cover.className = 'cover';
+        if (b.cover) {
+          const img = document.createElement('img');
+          img.src = './' + b.cover;
+          img.alt = b.title;
+          img.loading = 'lazy';
+          cover.appendChild(img);
+        } else {
+          const fb = document.createElement('div');
+          fb.className = 'cover-fallback';
+          fb.textContent = '📖';
+          cover.appendChild(fb);
+        }
+
+        const info = document.createElement('div');
+        info.className = 'info';
+        const title = document.createElement('div');
+        title.className = 'book-title';
+        title.textContent = b.title;
+        const meta = document.createElement('div');
+        meta.className = 'book-meta';
+        const parts = [];
+        if (b.pageCount) parts.push(b.pageCount + ' 頁');
+        if (b.updatedAt) parts.push(b.updatedAt);
+        meta.textContent = parts.join(' ・ ');
+
+        info.appendChild(title);
+        info.appendChild(meta);
+        a.appendChild(cover);
+        a.appendChild(info);
+        grid.appendChild(a);
+      });
+    }
+
+    async function loadShelf() {
+      statusMsg.textContent = '載入書單中...';
+      try {
+        const res = await fetch('./shelf.json?t=' + Date.now(), { cache: 'no-store' });
+        if (!res.ok) throw new Error('尚未找到 shelf.json');
+        const data = await res.json();
+        renderBooks(Array.isArray(data.books) ? data.books : []);
+        statusMsg.textContent = '';
+      } catch (err) {
+        renderBooks([]);
+        statusMsg.textContent = err.message;
+      }
+    }
+
+    refreshBtn.addEventListener('click', loadShelf);
+    loadShelf();
+  </script>
+</body>
+</html>
