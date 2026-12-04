@@ -1,75 +1,76 @@
 {
   "title": "勇者樂樂的冒險：樂於助人",
+  "obfuscated": true,
   "pages": [
     {
       "id": "cover",
       "label": "封面",
       "text": "勇者樂樂的冒險：樂於助人",
-      "image": "cover.jpg",
-      "audio": "cover.wav"
+      "image": "cover_i.bin",
+      "audio": "cover_a.bin"
     },
     {
       "id": "p01",
       "label": "第 1 頁",
       "text": "披上紅斗篷，拿起星星木杖，小勇者樂樂出發去冒險囉！",
-      "image": "p01.jpg",
-      "audio": "p01.wav"
+      "image": "p01_i.bin",
+      "audio": "p01_a.bin"
     },
     {
       "id": "p02",
       "label": "第 2 頁",
       "text": "「哎呀，紅蘿蔔卡住了！」小兔子急得耳朵垂下來。",
-      "image": "p02.jpg",
-      "audio": "p02.wav"
+      "image": "p02_i.bin",
+      "audio": "p02_a.bin"
     },
     {
       "id": "p03",
       "label": "第 3 頁",
       "text": "「別擔心，我來幫你！」樂樂撥開草叢，救出紅蘿蔔！",
-      "image": "p03.jpg",
-      "audio": "p03.wav"
+      "image": "p03_i.bin",
+      "audio": "p03_a.bin"
     },
     {
       "id": "p04",
       "label": "第 4 頁",
       "text": "來到小木橋，小烏龜推著籃子，「呼、呼，坡好陡呀！」",
-      "image": "p04.jpg",
-      "audio": "p04.wav"
+      "image": "p04_i.bin",
+      "audio": "p04_a.bin"
     },
     {
       "id": "p05",
       "label": "第 5 頁",
       "text": "「別擔心，我來幫你！」樂樂一起用力，順利過橋囉！",
-      "image": "p05.jpg",
-      "audio": "p05.wav"
+      "image": "p05_i.bin",
+      "audio": "p05_a.bin"
     },
     {
       "id": "p06",
       "label": "第 6 頁",
       "text": "大樹下，小松鼠跳呀跳，天藍色的氣球卡在樹枝上了！",
-      "image": "p06.jpg",
-      "audio": "p06.wav"
+      "image": "p06_i.bin",
+      "audio": "p06_a.bin"
     },
     {
       "id": "p07",
       "label": "第 7 頁",
       "text": "「別擔心，我來幫你！」星星木杖輕輕一勾，氣球飛下來啦！",
-      "image": "p07.jpg",
-      "audio": "p07.wav"
+      "image": "p07_i.bin",
+      "audio": "p07_a.bin"
     },
     {
       "id": "p08",
       "label": "第 8 頁",
       "text": "大家開心地一起野餐。原來樂於助人，就是最棒的小勇者！",
-      "image": "p08.jpg",
-      "audio": "p08.wav"
+      "image": "p08_i.bin",
+      "audio": "p08_a.bin"
     },
     {
       "id": "back",
       "label": "封底",
       "text": "伸出雙手幫幫忙，心裡暖洋洋，明天還要一起去冒險喔！",
-      "image": "back.jpg",
-      "audio": "back.wav"
+      "image": "back_i.bin",
+      "audio": "back_a.bin"
     }
   ]
 }

@@ -1,19 +1,19 @@
 {
-  "updatedAt": "2026-12-04T03:44:06.431Z",
+  "updatedAt": "2026-12-04T04:11:04.271Z",
   "books": [
     {
       "slug": "b_f0cb6950",
       "title": "小刺蝟波波的星空冒險",
-      "cover": "books/b_f0cb6950/cover.jpg",
+      "cover": "books/b_f0cb6950/cover_i.bin",
       "pageCount": 10,
-      "updatedAt": "2026/12/04 11:43"
+      "updatedAt": "2026/12/04 12:10"
     },
     {
       "slug": "b_c573836a",
       "title": "勇者樂樂的冒險：樂於助人",
-      "cover": "books/b_c573836a/cover.jpg",
+      "cover": "books/b_c573836a/cover_i.bin",
       "pageCount": 10,
-      "updatedAt": "2026/12/04 11:43"
+      "updatedAt": "2026/12/04 12:10"
     }
   ]
 }
