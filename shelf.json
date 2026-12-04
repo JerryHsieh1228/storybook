@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-04T04:11:04.271Z",
+  "updatedAt": "2026-12-04T10:26:31.155Z",
   "books": [
     {
       "slug": "b_f0cb6950",
@@ -7,6 +7,13 @@
       "cover": "books/b_f0cb6950/cover_i.bin",
       "pageCount": 10,
       "updatedAt": "2026/12/04 12:10"
+    },
+    {
+      "slug": "b_ada00770",
+      "title": "勇者昊昊愛分享",
+      "cover": "books/b_ada00770/cover_i.bin",
+      "pageCount": 10,
+      "updatedAt": "2026/12/04 18:26"
     },
     {
       "slug": "b_c573836a",

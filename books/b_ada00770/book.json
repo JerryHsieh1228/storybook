@@ -1,0 +1,76 @@
+{
+  "title": "勇者昊昊愛分享",
+  "obfuscated": true,
+  "pages": [
+    {
+      "id": "cover",
+      "label": "封面",
+      "text": "勇者昊昊愛分享。",
+      "image": "cover_i.bin",
+      "audio": "cover_a.bin"
+    },
+    {
+      "id": "p01",
+      "label": "第 1 頁",
+      "text": "太陽公公起床了！小勇者昊昊背好橘色小背包，準備出發去冒險。",
+      "image": "p01_i.bin",
+      "audio": "p01_a.bin"
+    },
+    {
+      "id": "p02",
+      "label": "第 2 頁",
+      "text": "走呀走，樹樁上坐著一隻小熊，肚子發出「咕嚕咕嚕」的聲音。",
+      "image": "p02_i.bin",
+      "audio": "p02_a.bin"
+    },
+    {
+      "id": "p03",
+      "label": "第 3 頁",
+      "text": "昊昊打開小背包，拿出星星餅乾：「小熊，分你一半，快樂加倍！」",
+      "image": "p03_i.bin",
+      "audio": "p03_a.bin"
+    },
+    {
+      "id": "p04",
+      "label": "第 4 頁",
+      "text": "往前走進花草地，小白兔孤單地蹲著，因為他忘了帶玩具出門。",
+      "image": "p04_i.bin",
+      "audio": "p04_a.bin"
+    },
+    {
+      "id": "p05",
+      "label": "第 5 頁",
+      "text": "昊昊拿出紅色小木車：「小白兔，我們一起推車車，嚕嚕嚕！」",
+      "image": "p05_i.bin",
+      "audio": "p05_a.bin"
+    },
+    {
+      "id": "p06",
+      "label": "第 6 頁",
+      "text": "滴答、滴答！下午飄起了太陽雨，小松鼠躲在葉子下，耳朵都淋濕了。",
+      "image": "p06_i.bin",
+      "audio": "p06_a.bin"
+    },
+    {
+      "id": "p07",
+      "label": "第 7 頁",
+      "text": "昊昊「啪」一聲撐開黃色小傘，拉著小松鼠一起躲雨，好溫暖呀！",
+      "image": "p07_i.bin",
+      "audio": "p07_a.bin"
+    },
+    {
+      "id": "p08",
+      "label": "第 8 頁",
+      "text": "雨停了，天空出現大彩虹！小熊、小白兔和小松鼠都跑來，大家一起開開心心分享！",
+      "image": "p08_i.bin",
+      "audio": "p08_a.bin"
+    },
+    {
+      "id": "back",
+      "label": "封底",
+      "text": "原來，把快樂分給好朋友，勇者的心就會變得暖呼呼的。晚安囉，小勇者！",
+      "image": "back_i.bin",
+      "audio": "back_a.bin"
+    }
+  ]
+}
