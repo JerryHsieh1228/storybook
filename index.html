@@ -139,8 +139,9 @@
         const right = document.createElement('span');
         right.className = 'views-badge';
         right.dataset.slug = b.slug;
-        const cnt = currentStats.books[b.slug];
-        right.textContent = (cnt !== undefined) ? ('👁 ' + cnt + ' 次') : '';
+        right.textContent = (currentStats.shelf !== null)
+          ? ('👁 ' + (currentStats.books[b.slug] || 0) + ' 次')
+          : '';
 
         meta.appendChild(left);
         meta.appendChild(right);
@@ -157,8 +158,8 @@
         shelfViews.textContent = '👀 書櫃人氣 ' + currentStats.shelf;
       }
       document.querySelectorAll('.views-badge[data-slug]').forEach((el) => {
-        const cnt = currentStats.books[el.dataset.slug];
-        if (cnt !== undefined) el.textContent = '👁 ' + cnt + ' 次';
+        const cnt = currentStats.books[el.dataset.slug] || 0;
+        el.textContent = '👁 ' + cnt + ' 次';
       });
     }
 
@@ -168,13 +169,16 @@
       const action = sessionStorage.getItem(hitKey) ? 'stats' : 'hit&target=shelf';
       try {
         const res = await fetch(GAS_COUNTER_URL + '?action=' + action);
+        if (!res.ok) throw new Error('HTTP ' + res.status);
         const data = await res.json();
         if (data && data.ok) {
           sessionStorage.setItem(hitKey, '1');
           currentStats = data;
           updateCounterBadges();
         }
-      } catch (_) {}
+      } catch (err) {
+        console.warn('[Counter] 讀取失敗：', err);
+      }
     }
 
     async function loadShelf() {
