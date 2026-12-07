@@ -130,6 +130,40 @@
     const imgCache = new Map();
     const audioBufCache = new Map();
 
+    // Screen Wake Lock（播放／連播期間防止螢幕自動休眠）
+    let wakeLock = null;
+    let wakeLockPending = false;
+
+    async function requestWakeLock() {
+      if (!('wakeLock' in navigator) || wakeLock || wakeLockPending) return;
+      wakeLockPending = true;
+      try {
+        const sentinel = await navigator.wakeLock.request('screen');
+        wakeLock = sentinel;
+        sentinel.addEventListener('release', () => {
+          if (wakeLock === sentinel) wakeLock = null;
+        });
+      } catch (_) {
+        // 低電量模式或系統限制時可能拒絕，靜默略過不影響播放
+      } finally {
+        wakeLockPending = false;
+      }
+    }
+
+    async function releaseWakeLock() {
+      if (!wakeLock) return;
+      const sentinel = wakeLock;
+      wakeLock = null;
+      try { await sentinel.release(); } catch (_) {}
+    }
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && (isPlaying || autoPlay)) {
+        requestWakeLock();
+      }
+    });
+    window.addEventListener('pagehide', () => { releaseWakeLock(); });
+
     // Web Audio API 記憶體播放器（DOM 不含 <audio> 標籤）
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     let audioCtx = null;
@@ -184,6 +218,8 @@
       if (!currentBuffer) return;
       const ctx = ensureAudioCtx();
       stopAudio(false);
+      requestWakeLock();
+
       const src = ctx.createBufferSource();
       src.buffer = currentBuffer;
       src.connect(ctx.destination);
@@ -202,6 +238,8 @@
         if (autoPlay && idx < pages.length - 1) {
           idx++;
           render(true);
+        } else {
+          releaseWakeLock();
         }
       };
       src.start(0, offset);
@@ -243,6 +281,7 @@
       const p = pages[targetIdx];
 
       stopAudio(true);
+      if (!shouldPlay && !autoPlay) releaseWakeLock();
       currentBuffer = null;
       pageIndicator.textContent = (idx + 1) + ' / ' + pages.length;
       progressBar.style.width = (((idx + 1) / pages.length) * 100) + '%';
@@ -283,11 +322,13 @@
           if (idx === targetIdx) {
             playBtn.disabled = true;
             playBtn.textContent = '語音載入失敗';
+            releaseWakeLock();
           }
         }
       } else {
         playBtn.disabled = true;
         playBtn.textContent = '本頁無語音';
+        releaseWakeLock();
       }
 
       preloadPage(targetIdx + 1);
@@ -296,8 +337,12 @@
     // 互動控制與全螢幕
     playBtn.addEventListener('click', () => {
       ensureAudioCtx();
-      if (isPlaying) stopAudio(false);
-      else playCurrentBuffer();
+      if (isPlaying) {
+        stopAudio(false);
+        releaseWakeLock();
+      } else {
+        playCurrentBuffer();
+      }
     });
     prevBtn.addEventListener('click', () => { if (idx > 0) { idx--; render(autoPlay); } });
     nextBtn.addEventListener('click', () => { if (idx < pages.length - 1) { idx++; render(autoPlay); } });
@@ -306,7 +351,12 @@
       autoPlay = !autoPlay;
       autoBtn.textContent = autoPlay ? '連播：開' : '連播：關';
       autoBtn.classList.toggle('active', autoPlay);
-      if (autoPlay && !isPlaying && currentBuffer) playCurrentBuffer();
+      if (autoPlay) {
+        requestWakeLock();
+        if (!isPlaying && currentBuffer) playCurrentBuffer();
+      } else if (!isPlaying) {
+        releaseWakeLock();
+      }
     });
 
     function syncImmersiveUi(on) {
