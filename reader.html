@@ -140,3 +140,423 @@
     <div class="progress"><div class="progress-bar" id="progressBar"></div></div>
     <section class="stage" id="stage"><div class="placeholder">載入繪本中...</div></section>
     <section class="story-box" id="storyText"></section>
+    <footer class="controls">
+      <button id="prevBtn" class="btn-nav" type="button" disabled>上一頁</button>
+      <button id="playBtn" class="btn-play" type="button" disabled>▶ 播放這一頁</button>
+      <button id="nextBtn" class="btn-nav" type="button" disabled>下一頁</button>
+    </footer>
+  </main>
+
+  <script>
+    const GAS_COUNTER_URL = 'https://script.google.com/macros/s/AKfycbzJbAV4iP4l0_-D80SIXwdacGISVoCnT1mAX5j6i7OBzvdKnrSmcTa-razg2ucQaeuvig/exec';
+    const XOR_KEY = new TextEncoder().encode('StorybookKey2026');
+
+    // 翻頁與連播節奏設定（毫秒，可依喜好自行微調）
+    const AUTO_TURN_DELAY_MS = 1000; // 語音結束後，等待多久才自動翻下一頁
+    const PAGE_PLAY_DELAY_MS = 600;  // 翻頁動畫開始後，等待多久才朗讀下一頁
+    const PAGE_ANIM_MS = 540;        // 舊頁離開動畫移除時間
+
+    const params = new URLSearchParams(location.search);
+    const slug = params.get('book');
+    const baseDir = './books/' + encodeURIComponent(slug || '') + '/';
+
+    let pages = [];
+    let isObfuscated = false;
+    let idx = 0;
+    let autoPlay = false;
+    let isImmersive = false;
+    let showSubtitle = true;
+
+    let autoTurnTimer = null;
+    let playDelayTimer = null;
+
+    const imgCache = new Map();
+    const audioBufCache = new Map();
+
+    // Screen Wake Lock（播放／連播期間防止螢幕自動休眠）
+    let wakeLock = null;
+    let wakeLockPending = false;
+
+    async function requestWakeLock() {
+      if (!('wakeLock' in navigator) || wakeLock || wakeLockPending) return;
+      wakeLockPending = true;
+      try {
+        const sentinel = await navigator.wakeLock.request('screen');
+        wakeLock = sentinel;
+        sentinel.addEventListener('release', () => {
+          if (wakeLock === sentinel) wakeLock = null;
+        });
+      } catch (_) {} finally {
+        wakeLockPending = false;
+      }
+    }
+
+    async function releaseWakeLock() {
+      if (!wakeLock) return;
+      const sentinel = wakeLock;
+      wakeLock = null;
+      try { await sentinel.release(); } catch (_) {}
+    }
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && (isPlaying || autoPlay)) {
+        requestWakeLock();
+      }
+    });
+    window.addEventListener('pagehide', () => { clearPendingTimers(); releaseWakeLock(); });
+
+    // Web Audio API 記憶體播放器（DOM 不含 <audio> 標籤）
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    let audioCtx = null;
+    let currentSource = null;
+    let currentBuffer = null;
+    let isPlaying = false;
+    let startTime = 0;
+    let pausedAt = 0;
+
+    const bookTitle = document.getElementById('bookTitle');
+    const bookViews = document.getElementById('bookViews');
+    const stage = document.getElementById('stage');
+    const storyText = document.getElementById('storyText');
+    const pageIndicator = document.getElementById('pageIndicator');
+    const progressBar = document.getElementById('progressBar');
+    const prevBtn = document.getElementById('prevBtn');
+    const playBtn = document.getElementById('playBtn');
+    const nextBtn = document.getElementById('nextBtn');
+    const subBtn = document.getElementById('subBtn');
+    const autoBtn = document.getElementById('autoBtn');
+    const fsBtn = document.getElementById('fsBtn');
+
+    function clearPendingTimers() {
+      if (autoTurnTimer) { clearTimeout(autoTurnTimer); autoTurnTimer = null; }
+      if (playDelayTimer) { clearTimeout(playDelayTimer); playDelayTimer = null; }
+    }
+
+    function ensureAudioCtx() {
+      if (!audioCtx) audioCtx = new AudioCtx();
+      if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+      return audioCtx;
+    }
+
+    function unxor(buf) {
+      const arr = new Uint8Array(buf);
+      for (let i = 0; i < arr.length; i++) arr[i] ^= XOR_KEY[i % XOR_KEY.length];
+      return arr;
+    }
+
+    function stopAudio(resetPos) {
+      if (currentSource) {
+        currentSource.onended = null;
+        try { currentSource.stop(); } catch (_) {}
+        currentSource.disconnect();
+        currentSource = null;
+      }
+      if (isPlaying && audioCtx) {
+        pausedAt = resetPos ? 0 : Math.max(0, audioCtx.currentTime - startTime);
+      } else if (resetPos) {
+        pausedAt = 0;
+      }
+      isPlaying = false;
+      if (currentBuffer) playBtn.textContent = '▶ 播放這一頁';
+    }
+
+    function playCurrentBuffer() {
+      if (!currentBuffer) return;
+      clearPendingTimers();
+      const ctx = ensureAudioCtx();
+      stopAudio(false);
+      requestWakeLock();
+
+      const src = ctx.createBufferSource();
+      src.buffer = currentBuffer;
+      src.connect(ctx.destination);
+      const offset = (pausedAt >= currentBuffer.duration) ? 0 : pausedAt;
+      startTime = ctx.currentTime - offset;
+      isPlaying = true;
+      currentSource = src;
+      playBtn.textContent = '⏸ 暫停朗讀';
+
+      src.onended = () => {
+        if (currentSource !== src) return;
+        currentSource = null;
+        isPlaying = false;
+        pausedAt = 0;
+        if (autoPlay && idx < pages.length - 1) {
+          playBtn.textContent = '⏳ 準備翻頁...';
+          autoTurnTimer = setTimeout(() => {
+            autoTurnTimer = null;
+            if (!autoPlay || idx >= pages.length - 1) return;
+            idx++;
+            render(true, 1);
+          }, AUTO_TURN_DELAY_MS);
+        } else {
+          playBtn.textContent = '▶ 播放這一頁';
+          releaseWakeLock();
+        }
+      };
+      src.start(0, offset);
+    }
+
+    async function loadImageBitmap(relPath) {
+      if (imgCache.has(relPath)) return imgCache.get(relPath);
+      const res = await fetch(baseDir + relPath);
+      if (!res.ok) throw new Error('img fail');
+      const raw = await res.arrayBuffer();
+      const bytes = (isObfuscated || relPath.endsWith('.bin')) ? unxor(raw) : new Uint8Array(raw);
+      const bmp = await createImageBitmap(new Blob([bytes], { type: 'image/jpeg' }));
+      imgCache.set(relPath, bmp);
+      return bmp;
+    }
+
+    async function loadAudioBuffer(relPath) {
+      if (audioBufCache.has(relPath)) return audioBufCache.get(relPath);
+      const res = await fetch(baseDir + relPath);
+      if (!res.ok) throw new Error('audio fail');
+      const raw = await res.arrayBuffer();
+      const bytes = (isObfuscated || relPath.endsWith('.bin')) ? unxor(raw) : new Uint8Array(raw);
+      const ctx = ensureAudioCtx();
+      const decoded = await ctx.decodeAudioData(bytes.buffer.slice(0));
+      audioBufCache.set(relPath, decoded);
+      return decoded;
+    }
+
+    function preloadPage(i) {
+      if (i < 0 || i >= pages.length) return;
+      const p = pages[i];
+      if (p.image) loadImageBitmap(p.image).catch(() => {});
+      if (p.audio && audioCtx) loadAudioBuffer(p.audio).catch(() => {});
+    }
+
+    function mountStageLayer(contentNode, dir) {
+      const oldLayers = Array.from(stage.querySelectorAll('.page-layer'));
+      stage.querySelectorAll(':scope > .placeholder').forEach((el) => el.remove());
+
+      const nextLayer = document.createElement('div');
+      nextLayer.className = 'page-layer ' + (dir > 0 ? 'enter-next' : (dir < 0 ? 'enter-prev' : 'enter-fade'));
+      nextLayer.appendChild(contentNode);
+      stage.appendChild(nextLayer);
+
+      if (dir !== 0 && oldLayers.length) {
+        const leaveCls = dir > 0 ? 'leave-next' : 'leave-prev';
+        oldLayers.forEach((layer) => {
+          layer.classList.remove('enter-next', 'enter-prev', 'enter-fade');
+          layer.classList.add(leaveCls);
+          setTimeout(() => { layer.remove(); }, PAGE_ANIM_MS);
+        });
+      } else {
+        oldLayers.forEach((layer) => layer.remove());
+      }
+    }
+
+    async function render(shouldPlay, dir = 0) {
+      if (!pages.length) return;
+      const targetIdx = idx;
+      const p = pages[targetIdx];
+      const turnStart = performance.now();
+
+      clearPendingTimers();
+      stopAudio(true);
+      if (!shouldPlay && !autoPlay) releaseWakeLock();
+      currentBuffer = null;
+
+      pageIndicator.textContent = (idx + 1) + ' / ' + pages.length;
+      progressBar.style.width = (((idx + 1) / pages.length) * 100) + '%';
+      prevBtn.disabled = idx === 0;
+      nextBtn.disabled = idx === pages.length - 1;
+
+      storyText.classList.add('swapping');
+      setTimeout(() => {
+        if (idx !== targetIdx) return;
+        storyText.textContent = p.text || '';
+        storyText.classList.remove('swapping');
+      }, dir === 0 ? 0 : 140);
+
+      // 繪製圖片至 Canvas 並套用翻頁特效
+      if (p.image) {
+        if (!imgCache.has(p.image) && !stage.querySelector('.page-layer')) {
+          stage.innerHTML = '<div class="placeholder">載入插圖中...</div>';
+        }
+        loadImageBitmap(p.image).then((bmp) => {
+          if (idx !== targetIdx) return;
+          const canvas = document.createElement('canvas');
+          canvas.width = bmp.width;
+          canvas.height = bmp.height;
+          canvas.getContext('2d').drawImage(bmp, 0, 0);
+          mountStageLayer(canvas, dir);
+        }).catch(() => {
+          if (idx === targetIdx) {
+            const ph = document.createElement('div');
+            ph.className = 'placeholder';
+            ph.textContent = '（插圖載入失敗）';
+            mountStageLayer(ph, 0);
+          }
+        });
+      } else {
+        const ph = document.createElement('div');
+        ph.className = 'placeholder';
+        ph.textContent = '（本頁無插圖）';
+        mountStageLayer(ph, dir);
+      }
+
+      // 載入音訊至記憶體，並與翻頁動畫留白對齊
+      if (p.audio) {
+        playBtn.disabled = true;
+        playBtn.textContent = '⏳ 準備語音...';
+        try {
+          const buf = await loadAudioBuffer(p.audio);
+          if (idx !== targetIdx) return;
+          currentBuffer = buf;
+          playBtn.disabled = false;
+          if (shouldPlay) {
+            const elapsed = performance.now() - turnStart;
+            const waitMs = dir === 0 ? 0 : Math.max(0, PAGE_PLAY_DELAY_MS - elapsed);
+            if (waitMs > 0) {
+              playBtn.textContent = '⏳ 翻頁中...';
+              playDelayTimer = setTimeout(() => {
+                playDelayTimer = null;
+                if (idx === targetIdx && currentBuffer) playCurrentBuffer();
+              }, waitMs);
+            } else {
+              playCurrentBuffer();
+            }
+          } else {
+            playBtn.textContent = '▶ 播放這一頁';
+          }
+        } catch (_) {
+          if (idx === targetIdx) {
+            playBtn.disabled = true;
+            playBtn.textContent = '語音載入失敗';
+            releaseWakeLock();
+          }
+        }
+      } else {
+        playBtn.disabled = true;
+        playBtn.textContent = '本頁無語音';
+        releaseWakeLock();
+      }
+
+      preloadPage(targetIdx + 1);
+    }
+
+    // 互動控制與全螢幕
+    playBtn.addEventListener('click', () => {
+      ensureAudioCtx();
+      clearPendingTimers();
+      if (isPlaying) {
+        stopAudio(false);
+        releaseWakeLock();
+      } else {
+        playCurrentBuffer();
+      }
+    });
+    prevBtn.addEventListener('click', () => { if (idx > 0) { idx--; render(autoPlay, -1); } });
+    nextBtn.addEventListener('click', () => { if (idx < pages.length - 1) { idx++; render(autoPlay, 1); } });
+    autoBtn.addEventListener('click', () => {
+      ensureAudioCtx();
+      autoPlay = !autoPlay;
+      autoBtn.textContent = autoPlay ? '連播：開' : '連播：關';
+      autoBtn.classList.toggle('active', autoPlay);
+      if (autoPlay) {
+        requestWakeLock();
+        if (!isPlaying && currentBuffer) playCurrentBuffer();
+      } else {
+        clearPendingTimers();
+        if (!isPlaying) {
+          playBtn.textContent = currentBuffer ? '▶ 播放這一頁' : '本頁無語音';
+          releaseWakeLock();
+        }
+      }
+    });
+
+    function syncImmersiveUi(on) {
+      isImmersive = on;
+      document.body.classList.toggle('immersive', on);
+      if (!on) document.body.classList.remove('ui-hidden');
+      fsBtn.textContent = on ? '✕ 退出' : '⛶ 全螢幕';
+    }
+    function setImmersive(on) {
+      syncImmersiveUi(on);
+      try {
+        if (on) {
+          const el = document.documentElement;
+          if (el.requestFullscreen) el.requestFullscreen().catch(() => {});
+          else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+        } else {
+          if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
+          else if (document.webkitFullscreenElement && document.webkitExitFullscreen) document.webkitExitFullscreen();
+        }
+      } catch (_) {}
+    }
+    function onFsChange() {
+      const inFs = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+      if (!inFs && isImmersive) syncImmersiveUi(false);
+    }
+    document.addEventListener('fullscreenchange', onFsChange);
+    document.addEventListener('webkitfullscreenchange', onFsChange);
+    fsBtn.addEventListener('click', () => setImmersive(!isImmersive));
+    subBtn.addEventListener('click', () => {
+      showSubtitle = !showSubtitle;
+      document.body.classList.toggle('hide-sub', !showSubtitle);
+      subBtn.textContent = showSubtitle ? '字幕：開' : '字幕：關';
+      subBtn.classList.toggle('active', showSubtitle);
+    });
+    stage.addEventListener('click', () => { if (isImmersive) document.body.classList.toggle('ui-hidden'); });
+
+    let touchStartX = 0, touchStartY = 0;
+    stage.addEventListener('touchstart', (e) => {
+      if (e.touches && e.touches.length === 1) {
+        touchStartX = e.touches[0].clientX;
+        touchStartY = e.touches[0].clientY;
+      }
+    }, { passive: true });
+    stage.addEventListener('touchend', (e) => {
+      if (!e.changedTouches || !e.changedTouches.length) return;
+      const dx = e.changedTouches[0].clientX - touchStartX;
+      const dy = e.changedTouches[0].clientY - touchStartY;
+      if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+        if (dx < 0 && idx < pages.length - 1) { idx++; render(autoPlay, 1); }
+        else if (dx > 0 && idx > 0) { idx--; render(autoPlay, -1); }
+      }
+    }, { passive: true });
+
+    async function hitBookCounter() {
+      if (!GAS_COUNTER_URL.startsWith('http') || !slug) return;
+      const hitKey = 'sb_hit_' + slug;
+      const action = sessionStorage.getItem(hitKey) ? 'stats' : ('hit&target=book&slug=' + encodeURIComponent(slug));
+      try {
+        const res = await fetch(GAS_COUNTER_URL + '?action=' + action);
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const data = await res.json();
+        if (data && data.ok) {
+          sessionStorage.setItem(hitKey, '1');
+          const cnt = (data.books && data.books[slug]) || 0;
+          bookViews.textContent = '👁 ' + cnt + ' 次';
+        }
+      } catch (err) {
+        console.warn('[Counter] 讀取失敗：', err);
+      }
+    }
+
+    async function init() {
+      if (!slug) {
+        stage.innerHTML = '<div class="placeholder">缺少繪本參數，請從書櫃進入。</div>';
+        return;
+      }
+      try {
+        const res = await fetch(baseDir + 'book.json?t=' + Date.now(), { cache: 'no-store' });
+        if (!res.ok) throw new Error('找不到此繪本資料');
+        const data = await res.json();
+        document.title = data.title || '有聲繪本';
+        bookTitle.textContent = data.title || '有聲繪本';
+        isObfuscated = Boolean(data.obfuscated);
+        pages = Array.isArray(data.pages) ? data.pages : [];
+        render(false, 0);
+        hitBookCounter();
+      } catch (err) {
+        stage.innerHTML = '<div class="placeholder">' + err.message + '</div>';
+      }
+    }
+    init();
+  </script>
+</body>
+</html>
